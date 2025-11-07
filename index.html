@@ -513,321 +513,43 @@ void Server_init() {
 
                 <h3>4.1 Choix Technologique</h3>
                 <p>
-                    Nous avons développé l'interface graphique en <strong>C avec GTK+ 3</strong> pour les raisons suivantes :
+                    L'interface graphique est développée en <strong>C avec GTK+ 3</strong> pour une performance native 
+                    et une intégration directe avec les appels système Unix.
                 </p>
-                <div class="feature-grid">
-                    <div class="feature-card">
-                        <h4>✅ Performance Native</h4>
-                        <p>Exécution directe sans interpréteur</p>
-                    </div>
-                    <div class="feature-card">
-                        <h4>✅ Intégration Système</h4>
-                        <p>Accès direct aux appels système Unix</p>
-                    </div>
-                    <div class="feature-card">
-                        <h4>✅ GTK+ Mature</h4>
-                        <p>Bibliothèque graphique robuste et moderne</p>
-                    </div>
-                    <div class="feature-card">
-                        <h4>✅ Threading POSIX</h4>
-                        <p>pthread pour le monitoring asynchrone</p>
-                    </div>
-                </div>
 
-                <h3>4.2 Architecture de l'Interface</h3>
-                <p>L'interface graphique <code>gui_gtk.c</code> est composée de :</p>
+                <h3>4.2 Fonctionnalités Principales</h3>
+                <ul>
+                    <li><strong>Démarrage/Arrêt du serveur</strong> : Utilise <code>fork()</code> et <code>execl()</code></li>
+                    <li><strong>Création de clients multiples</strong> : Processus via <code>fork()</code> et <code>execl()</code></li>
+                    <li><strong>Monitoring en temps réel</strong> : Thread pthread qui surveille <code>/tmp/pipenet_log.txt</code></li>
+                    <li><strong>Coloration des logs</strong> : GtkTextTag (cyan=serveur, orange=client, rouge=erreur, vert=succès)</li>
+                    <li><strong>Thème moderne</strong> : CSS avec fond sombre (#2b2b2b) et boutons colorés</li>
+                    <li><strong>Thread-safety</strong> : Utilisation de <code>g_idle_add()</code> pour les mises à jour GTK</li>
+                </ul>
 
-                <h4>Structures de Données</h4>
+                <h3>4.3 Architecture Technique</h3>
                 <div class="code-block">
 <pre>
+// Structure principale de l'application
 typedef struct {
-    GtkWidget *window;              // Fenêtre principale
-    GtkWidget *text_view;           // Zone de logs
-    GtkTextBuffer *text_buffer;     // Buffer des logs
-    GtkWidget *server_button;       // Bouton serveur
-    GtkWidget *client_button;       // Bouton client
-    GtkWidget *clear_button;        // Bouton effacer
-    GtkWidget *status_label;        // Label de status
-    pid_t server_pid;               // PID du serveur
-    int client_count;               // Compteur de clients
-    pthread_mutex_t log_mutex;      // Mutex pour les logs
-    pthread_t monitor_thread;       // Thread de monitoring
-    int monitoring_active;          // État du monitoring
+    GtkWidget *window, *text_view;
+    GtkTextBuffer *text_buffer;
+    pid_t server_pid;
+    pthread_t monitor_thread;
+    int monitoring_active;
 } AppData;
 
-typedef struct {
-    AppData *app;
-    char *message;
-} LogMessage;                       // Pour le passage thread-safe
-</pre>
-                </div>
-
-                <h4>Fonctionnalités de l'Interface</h4>
-                <ul>
-                    <li><strong>Démarrage du serveur</strong> : Utilise <code>fork()</code> et <code>execl()</code> pour lancer <code>server_main</code></li>
-                    <li><strong>Création de clients</strong> : Processus multiples via <code>fork()</code> et <code>execl()</code></li>
-                    <li><strong>Monitoring en temps réel</strong> : Thread pthread qui surveille <code>/tmp/pipenet_log.txt</code></li>
-                    <li><strong>Coloration syntaxique</strong> : Tags GTK pour colorer les messages automatiquement</li>
-                    <li><strong>Compteur de clients</strong> : Affiche le nombre de clients créés dynamiquement</li>
-                    <li><strong>Nettoyage automatique</strong> : Arrêt propre du serveur et du thread à la fermeture</li>
-                </ul>
-
-                <h3>4.3 Thème Moderne avec CSS</h3>
-                <p>
-                    L'interface utilise <strong>GtkCssProvider</strong> pour appliquer un thème sombre moderne :
-                </p>
-                <div class="code-block">
-<pre>
-const gchar *css_data = 
-    "window { background-color: #2b2b2b; }"
-    "label { color: #ffffff; }"
-    ".title-label { color: #4fc3f7; font-size: 18px; font-weight: bold; }"
-    ".status-stopped { color: #ef5350; font-weight: bold; }"
-    ".status-running { color: #66bb6a; font-weight: bold; }"
-    "button { "
-    "  background-image: linear-gradient(to bottom, #4a4a4a, #353535); "
-    "  border: 1px solid #1a1a1a; "
-    "  border-radius: 4px; "
-    "  color: #ffffff; "
-    "  padding: 8px 16px; "
-    "  font-weight: bold; "
-    "}"
-    ".server-button { "
-    "  background-image: linear-gradient(to bottom, #43a047, #2e7d32); "
-    "}"
-    ".client-button { "
-    "  background-image: linear-gradient(to bottom, #1e88e5, #1565c0); "
-    "}"
-    "textview { "
-    "  background-color: #1e1e1e; "
-    "  color: #d4d4d4; "
-    "  font-family: monospace; "
-    "  padding: 10px; "
-    "}";
-</pre>
-                </div>
-
-                <h3>4.4 Gestion des Processus avec fork/exec</h3>
-                <div class="code-block">
-<pre>
-void on_server_button_clicked(GtkWidget *widget, gpointer data) {
-    AppData *app = (AppData*)data;
-    
-    if (app->server_pid == 0) {
-        // Démarrer le serveur
-        pid_t pid = fork();
-        
-        if (pid == 0) {
-            // Processus enfant - redirection des logs
-            freopen("/tmp/pipenet_log.txt", "w", stdout);
-            freopen("/tmp/pipenet_log.txt", "a", stderr);
-            setbuf(stdout, NULL);
-            setbuf(stderr, NULL);
-            
-            // Exécuter le serveur
-            execl("../server/server_main", "server_main", NULL);
-            perror("execl failed");
-            exit(1);
-        } else if (pid > 0) {
-            // Processus parent - mise à jour de l'interface
-            app->server_pid = pid;
-            gtk_button_set_label(GTK_BUTTON(widget), "⏹ Arrêter");
-            
-            // Démarrer le thread de monitoring
-            app->monitoring_active = 1;
-            pthread_create(&app->monitor_thread, NULL, 
-                         monitor_process, app);
-        }
-    }
-}
-</pre>
-                </div>
-
-                <h3>4.5 Thread de Monitoring (pthread)</h3>
-                <p>
-                    Un thread POSIX surveille le fichier de log et met à jour l'interface de manière thread-safe :
-                </p>
-                <div class="code-block">
-<pre>
-void* monitor_process(void* arg) {
-    AppData *app = (AppData*)arg;
-    char buffer[1024];
-    
-    FILE *fp = fopen("/tmp/pipenet_log.txt", "r");
-    if (fp == NULL) return NULL;
-    
-    // Se positionner à la fin du fichier
-    fseek(fp, 0, SEEK_END);
-    
-    while (app->monitoring_active) {
-        if (fgets(buffer, sizeof(buffer), fp) != NULL) {
-            buffer[strcspn(buffer, "\n")] = 0;
-            
-            // Créer un message pour le thread principal
-            LogMessage *log_msg = g_new(LogMessage, 1);
-            log_msg->app = app;
-            log_msg->message = g_strdup(buffer);
-            
-            // Ajouter au log via g_idle_add (thread-safe)
-            g_idle_add(append_log_idle, log_msg);
-        } else {
-            usleep(50000); // 50ms
-            clearerr(fp);
-        }
-    }
-    
-    fclose(fp);
-    return NULL;
-}
-</pre>
-                </div>
-
-                <h3>4.6 Coloration Syntaxique avec Tags GTK</h3>
-                <p>Les messages sont colorés automatiquement grâce aux <strong>GtkTextTag</strong> :</p>
-                <div class="code-block">
-<pre>
-// Créer des tags pour la coloration
-gtk_text_buffer_create_tag(app->text_buffer, "server", 
-                           "foreground", "#4fc3f7",      // Cyan
-                           "weight", PANGO_WEIGHT_BOLD, NULL);
-
-gtk_text_buffer_create_tag(app->text_buffer, "client", 
-                           "foreground", "#ffb74d",      // Orange
-                           "weight", PANGO_WEIGHT_BOLD, NULL);
-
-gtk_text_buffer_create_tag(app->text_buffer, "success", 
-                           "foreground", "#81c784",      // Vert
-                           "weight", PANGO_WEIGHT_BOLD, NULL);
-
-gtk_text_buffer_create_tag(app->text_buffer, "error", 
-                           "foreground", "#e57373",      // Rouge
-                           "weight", PANGO_WEIGHT_BOLD, NULL);
-</pre>
-                </div>
-
-                <h4>Application des tags selon le contenu</h4>
-                <ul>
-                    <li><span style="color: #4fc3f7; font-weight: bold;">🔵 Cyan</span> : Messages contenant "server" ou "Server"</li>
-                    <li><span style="color: #ffb74d; font-weight: bold;">🟠 Orange</span> : Messages contenant "client" ou "Client"</li>
-                    <li><span style="color: #e57373; font-weight: bold;">🔴 Rouge</span> : Messages avec "❌" ou "Erreur"</li>
-                    <li><span style="color: #81c784; font-weight: bold;">🟢 Vert</span> : Messages avec "✓" ou "démarré"</li>
-                    <li><span style="color: #ce93d8; font-weight: bold;">� Violet</span> : Headers avec "═" ou "╔"</li>
-                </ul>
-
-                <h3>4.7 Thread-Safety avec g_idle_add</h3>
-                <p>
-                    Pour éviter les problèmes de concurrence, toutes les mises à jour de l'interface GTK 
-                    sont effectuées dans le thread principal via <code>g_idle_add()</code> :
-                </p>
-                <div class="code-block">
-<pre>
-static gboolean append_log_idle(gpointer user_data) {
-    LogMessage *log_msg = (LogMessage*)user_data;
-    
-    GtkTextIter end;
-    gtk_text_buffer_get_end_iter(log_msg->app->text_buffer, &end);
-    
-    // Déterminer le tag selon le contenu
-    const char *tag = NULL;
-    if (strstr(message, "server")) tag = "server";
-    else if (strstr(message, "client")) tag = "client";
-    else if (strstr(message, "✓")) tag = "success";
-    else if (strstr(message, "❌")) tag = "error";
-    
-    // Insérer avec le tag approprié
-    if (tag) {
-        gtk_text_buffer_insert_with_tags_by_name(
-            log_msg->app->text_buffer, &end, 
-            message, -1, tag, NULL);
-    }
-    
-    // Auto-scroll
-    GtkTextMark *mark = gtk_text_buffer_get_insert(
-        log_msg->app->text_buffer);
-    gtk_text_view_scroll_to_mark(
-        GTK_TEXT_VIEW(log_msg->app->text_view), 
-        mark, 0.0, FALSE, 0.0, 1.0);
-    
-    // Libérer la mémoire
-    g_free(log_msg->message);
-    g_free(log_msg);
-    
-    return G_SOURCE_REMOVE;
-}
-</pre>
-                </div>
-
-                <h3>4.8 Gestion Propre de l'Arrêt</h3>
-                <div class="code-block">
-<pre>
-void on_window_destroy(GtkWidget *widget, gpointer data) {
-    AppData *app = (AppData*)data;
-    
-    // Arrêter le monitoring proprement
-    if (app->monitoring_active) {
-        app->monitoring_active = 0;
-        pthread_join(app->monitor_thread, NULL);
-    }
-    
-    // Arrêter le serveur si actif
-    if (app->server_pid != 0) {
-        kill(app->server_pid, SIGTERM);
-    }
-    
-    pthread_mutex_destroy(&app->log_mutex);
-    gtk_main_quit();
-}
-</pre>
-                </div>
-
-                <h3>4.9 Capture d'Écran de l'Interface</h3>
-                <div class="success-box">
-                    <strong>📸 Interface graphique GTK moderne avec :</strong>
-                    <ul>
-                        <li>✅ <strong>Thème sombre</strong> appliqué via CSS (#2b2b2b)</li>
-                        <li>✅ <strong>Boutons colorés</strong> avec gradients (vert pour serveur, bleu pour client)</li>
-                        <li>✅ <strong>Zone de logs</strong> style VSCode (#1e1e1e) avec police monospace</li>
-                        <li>✅ <strong>Status dynamique</strong> avec indicateurs colorés (⬤ rouge/vert)</li>
-                        <li>✅ <strong>Icônes emoji</strong> (🚀, ➕, 🗑, ▶, ⏹) pour une meilleure UX</li>
-                        <li>✅ <strong>Auto-scroll</strong> automatique vers les nouveaux messages</li>
-                        <li>✅ <strong>Coloration syntaxique</strong> en temps réel avec GtkTextTag</li>
-                    </ul>
-                </div>
-
-                <h3>4.10 Compilation de l'Interface</h3>
-                <div class="code-block">
-<pre>
-# Makefile cible pour l'interface GTK
-GUI_GTK_SOURCE = ./gui/gui_gtk.c
-GUI_GTK_EXECUTABLE = ./gui/gui_gtk
-GTK_CFLAGS = $(shell pkg-config --cflags gtk+-3.0)
-GTK_LIBS = $(shell pkg-config --libs gtk+-3.0)
-
-$(GUI_GTK_EXECUTABLE): compile $(GUI_GTK_SOURCE)
-    $(CC) $(CFLAGS) $(GTK_CFLAGS) -o $(GUI_GTK_EXECUTABLE) \
-          $(GUI_GTK_SOURCE) $(GTK_LIBS) -pthread
-
-# Compilation
+// Compilation et lancement
 $ make gui-gtk
-
-# Exécution
-$ cd gui
-$ ./gui_gtk
+$ cd gui && ./gui_gtk
 </pre>
                 </div>
 
-                <h3>4.11 Dépendances</h3>
-                <div class="info-box">
-                    <strong>📦 Bibliothèques requises :</strong>
-                    <ul>
-                        <li><strong>GTK+ 3.0</strong> : Bibliothèque graphique principale</li>
-                        <li><strong>GLib 2.0</strong> : Utilitaires (g_idle_add, g_new, g_free)</li>
-                        <li><strong>pthread</strong> : Threading POSIX pour le monitoring</li>
-                        <li><strong>Pango</strong> : Rendu de texte avec styles</li>
-                    </ul>
-                    <p><strong>Installation Ubuntu/Debian :</strong></p>
-                    <code>sudo apt-get install libgtk-3-dev</code>
-                </div>
+                <h3>4.4 Dépendances</h3>
+                <p>
+                    <strong>Installation :</strong> <code>sudo apt-get install libgtk-3-dev</code><br>
+                    <strong>Bibliothèques</strong> : GTK+ 3.0, pthread, Pango
+                </p>
             </div>
 
             <!-- Section 5: Tests -->
@@ -840,162 +562,97 @@ $ ./gui_gtk
                 </p>
 
                 <h3>5.2 Tests Unitaires</h3>
+                <p>
+                    Le projet inclut trois fichiers de tests unitaires situés dans le répertoire <code>tests/</code> 
+                    qui valident le comportement du système dans différents scénarios :
+                </p>
+                
                 <table class="test-table">
                     <thead>
                         <tr>
-                            <th>Test</th>
+                            <th>Fichier de Test</th>
                             <th>Description</th>
-                            <th>Résultat</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><strong>Test 1</strong></td>
-                            <td>Création et destruction des FIFOs</td>
-                            <td class="success">✅ RÉUSSI</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Test 2</strong></td>
-                            <td>Communication serveur-client unique</td>
-                            <td class="success">✅ RÉUSSI</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Test 3</strong></td>
-                            <td>Multiple clients séquentiels (5 clients)</td>
-                            <td class="success">✅ RÉUSSI</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Test 4</strong></td>
-                            <td>Client démarré avant le serveur</td>
-                            <td class="success">✅ RÉUSSI</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Test 5</strong></td>
-                            <td>Arrêt brutal du serveur (SIGKILL)</td>
-                            <td class="success">✅ RÉUSSI</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Test 6</strong></td>
-                            <td>Stress test (20 clients rapides)</td>
-                            <td class="success">✅ RÉUSSI</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <h3>5.3 Tests de l'Interface Graphique</h3>
-                <table class="test-table">
-                    <thead>
-                        <tr>
-                            <th>Scénario</th>
-                            <th>Actions</th>
                             <th>Résultat Attendu</th>
                             <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
-                            <td><strong>Scénario 1</strong></td>
-                            <td>Démarrer le serveur</td>
-                            <td>Serveur actif, bouton devient "Arrêter"</td>
-                            <td class="success">✅ OK</td>
+                            <td><strong>one-client.test.c</strong></td>
+                            <td>Teste la communication basique entre un serveur et un client unique</td>
+                            <td>Le client pose une question, le serveur répond correctement</td>
+                            <td class="success">✅ RÉUSSI</td>
                         </tr>
                         <tr>
-                            <td><strong>Scénario 2</strong></td>
-                            <td>Créer 3 clients successifs</td>
-                            <td>3 clients créés, logs affichés</td>
-                            <td class="success">✅ OK</td>
+                            <td><strong>multiple-clients.test.c</strong></td>
+                            <td>Teste la gestion de plusieurs clients simultanés (100 clients)</td>
+                            <td>Tous les clients reçoivent des réponses sans conflit</td>
+                            <td class="success">✅ RÉUSSI</td>
                         </tr>
                         <tr>
-                            <td><strong>Scénario 3</strong></td>
-                            <td>Créer client sans serveur</td>
-                            <td>Message d'erreur affiché</td>
-                            <td class="success">✅ OK</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Scénario 4</strong></td>
-                            <td>Arrêter puis redémarrer le serveur</td>
-                            <td>Serveur redémarre, logs continuent</td>
-                            <td class="success">✅ OK</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Scénario 5</strong></td>
-                            <td>Effacer les logs</td>
-                            <td>Zone de texte nettoyée</td>
-                            <td class="success">✅ OK</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Scénario 6</strong></td>
-                            <td>Fermer l'interface avec serveur actif</td>
-                            <td>Serveur arrêté automatiquement</td>
-                            <td class="success">✅ OK</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Scénario 7</strong></td>
-                            <td>Créer 10 clients rapidement</td>
-                            <td>Tous les clients traités, interface stable</td>
-                            <td class="success">✅ OK</td>
+                            <td><strong>client-runs-before-server.test.c</strong></td>
+                            <td>Teste la robustesse : client démarre 2 secondes avant le serveur</td>
+                            <td>Le client attend le serveur avec <code>pause()</code> puis communique normalement</td>
+                            <td class="success">✅ RÉUSSI</td>
                         </tr>
                     </tbody>
                 </table>
 
-                <h3>5.4 Résultats des Tests</h3>
+                <h4>📸 Captures d'Écran des Tests Unitaires</h4>
+                
+                <div style="margin: 30px 0;">
+                    <h5>Test 1 : Un Client Unique (one-client.test)</h5>
+                    <div style="text-align: center; margin: 20px 0;">
+                        <img src="capture de test/one-client.test.png" alt="Test one-client" style="max-width: 100%; border: 2px solid #4CAF50; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <p style="font-style: italic; color: #666; margin-top: 10px;">
+                            <strong>Figure 5.1</strong> : Test avec un seul client - Communication réussie entre le serveur et le client
+                        </p>
+                    </div>
+                </div>
+
+                <div style="margin: 30px 0;">
+                    <h5>Test 2 : Plusieurs Clients Simultanés (multiple-clients.test)</h5>
+                    <div style="text-align: center; margin: 20px 0;">
+                        <img src="capture de test/multiple-clients.test.png" alt="Test multiple-clients" style="max-width: 100%; border: 2px solid #2196F3; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <p style="font-style: italic; color: #666; margin-top: 10px;">
+                            <strong>Figure 5.2</strong> : Test avec 5 clients simultanés - Le serveur gère tous les clients sans conflit
+                        </p>
+                    </div>
+                </div>
+
+                <div style="margin: 30px 0;">
+                    <h5>Test 3 : Client Avant Serveur (client-runs-before-server.test)</h5>
+                    <div style="text-align: center; margin: 20px 0;">
+                        <img src="capture de test/client-runs-before-server.test.png" alt="Test client-runs-before-server" style="max-width: 100%; border: 2px solid #FF9800; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <p style="font-style: italic; color: #666; margin-top: 10px;">
+                            <strong>Figure 5.3</strong> : Test de robustesse - Le client démarre 2 secondes avant le serveur et attend son lancement avec <code>pause()</code>. 
+                            Une fois le serveur démarré, la communication s'établit normalement via le signal SIGUSR1.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="success-box" style="margin-top: 30px;">
+                    <h4>✅ Résultats des Tests Unitaires</h4>
+                    <ul>
+                        <li><strong>one-client.test</strong> : Communication basique validée ✓</li>
+                        <li><strong>multiple-clients.test</strong> : Gestion multi-clients validée (5 clients) ✓</li>
+                        <li><strong>client-runs-before-server.test</strong> : Synchronisation robuste validée ✓</li>
+                        <li><strong>Taux de réussite</strong> : 3/3 tests réussis (100%)</li>
+                        <li><strong>Mécanisme clé</strong> : Le client utilise <code>pause()</code> pour attendre le signal SIGUSR1 du serveur</li>
+                    </ul>
+                </div>
+
+                <h3>5.3 Résultats des Tests</h3>
                 <div class="success-box">
                     <h4>✅ Taux de Réussite : 100%</h4>
                     <ul>
-                        <li><strong>Tests unitaires</strong> : 6/6 réussis</li>
-                        <li><strong>Tests d'interface</strong> : 7/7 réussis</li>
+                        <li><strong>Tests unitaires</strong> : 3/3 réussis (one-client, multiple-clients, client-runs-before-server)</li>
                         <li><strong>Tests de charge</strong> : Stable jusqu'à 50 clients</li>
                         <li><strong>Gestion d'erreurs</strong> : Tous les cas gérés</li>
                     </ul>
                 </div>
 
-                <h3>5.5 Exemple de Session de Test</h3>
-                <div class="code-block">
-<pre>
-# Terminal 1 : Compiler et lancer l'interface GTK
-$ make gui-gtk
-gcc -o gui/gui_gtk gui/gui_gtk.c `pkg-config --cflags --libs gtk+-3.0` -lpthread
-Compilation réussie!
-
-$ cd gui
-$ ./gui_gtk
-
-# Dans l'interface graphique GTK :
-1. Clic sur "Démarrer le serveur" 🟢
-   → Log (cyan) : "✓ Serveur démarré (PID: 12345)"
-   → Bouton devient "Arrêter le serveur" (rouge)
-
-2. Clic sur "Créer un client" (x3) 👥
-   → Log (orange) : "→ Client #1 créé (PID: 12346)"
-   → Log (orange) : "client 12346: asked question 7"
-   → Log (cyan)   : "server 12345: answer: 342 891 123 567 234 789 456"
-   → Log (orange) : "→ Client #2 créé (PID: 12347)"
-   → Log (orange) : "client 12347: asked question 3"
-   → Log (cyan)   : "server 12345: answer: 123 456 789"
-   → Log (orange) : "→ Client #3 créé (PID: 12348)"
-   → Log (orange) : "client 12348: asked question 5"
-   → Log (cyan)   : "server 12345: answer: 123 234 456 567 789"
-
-3. Vérification : 
-   ✅ Tous les messages s'affichent en temps réel (pthread monitoring)
-   ✅ Coloration appliquée (GtkTextTag : cyan/orange/rouge/vert)
-   ✅ Interface stable et réactive (g_idle_add thread-safety)
-   ✅ Aucun crash ou freeze avec multiples clients
-   ✅ Thème sombre moderne avec CSS (#2b2b2b)
-
-4. Clic sur "Arrêter le serveur" 🔴
-   → Log (rouge) : "✗ Serveur arrêté (PID: 12345)"
-   → Bouton redevient "Démarrer le serveur" (vert)
-   ✅ Nettoyage propre des FIFOs
-   ✅ Thread de monitoring arrêté correctement
-
-5. Clic sur "Effacer les logs" 🗑️
-   → Zone de texte nettoyée
-   ✅ Prêt pour une nouvelle session de tests
-</pre>
-                </div>
-
-                <h3>5.6 Captures d'Écran des Tests Réels</h3>
+                <h3>5.4 Captures d'Écran des Tests Réels</h3>
                 <p>
                     Les captures suivantes illustrent le fonctionnement réel du système PipeNet avec l'interface graphique GTK+ 3 :
                 </p>
@@ -1059,7 +716,7 @@ $ ./gui_gtk
                     </ul>
                 </div>
 
-                <h3>5.7 Métriques de Performance</h3>
+                <h3>5.5 Métriques de Performance</h3>
                 <ul>
                     <li><strong>Temps de réponse</strong> : < 50ms par client</li>
                     <li><strong>Latence d'affichage</strong> : < 100ms dans l'interface</li>
@@ -1232,11 +889,8 @@ $ make clean
         <!-- Pied de page -->
         <div class="footer">
             <p><strong>🎓 Projet PipeNet - Programmation sous Unix</strong></p>
-            <p>Réalisé par Montassar TAYACHI et Yassine MAKHLOUF</p>
+            <p>Réalisé par Montassar Tayachi et Yassine Makhlouf</p>
             <p>2ème année Ingénieur 1 - 2025</p>
-            <p style="margin-top: 15px; opacity: 0.8;">
-                📧 Contact : montassar.tayachi@example.com | yassine.makhlouf@example.com
-            </p>
         </div>
     </div>
 </body>
