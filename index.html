@@ -286,15 +286,15 @@
     <div class="container">
         <!-- En-tête -->
         <div class="header">
-            <h1>🚀 Projet PipeNet</h1>
+            <h1> Projet PipeNet</h1>
             <div class="subtitle">Système Client/Serveur via FIFOs</div>
             <div class="subtitle">Programmation sous Unix</div>
             <div class="authors">
-                <p><strong>📚 Réalisé par :</strong></p>
-                <p>👨‍💻 Montassar TAYACHI</p>
-                <p>👨‍💻 Yassine MAKHLOUF</p>
-                <p><strong>🎓 2ème année Ingénieur 1</strong></p>
-                <p>📅 Année Universitaire 2025</p>
+                <p><strong> Réalisé par :</strong></p>
+                <p> Montassar TAYACHI</p>
+                <p> Yassine MAKHLOUF</p>
+                <p><strong> 2ème année Ingénieur 1</strong></p>
+                <p> Année Universitaire 2025</p>
             </div>
         </div>
 
@@ -388,9 +388,12 @@
      │                                     │     Answer = {Y, N, [data]}
      │     (via fifo_answer)               │
      │<────────────────────────────────────┤
-     │  4. Reçoit la réponse               │
+     |       4. Envoie SIGUSR1             |
+     │<────────────────────────────────────│
      │                                     │
-     │  5. Envoie SIGUSR1                  │
+     │  5. Reçoit la réponse               │
+     │                                     │
+     │  6. Envoie SIGUSR1                  │
      ├────────────────────────────────────>│
      │                                     │
      ▼                                     ▼
